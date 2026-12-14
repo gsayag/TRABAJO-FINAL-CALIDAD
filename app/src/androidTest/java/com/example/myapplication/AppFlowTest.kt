@@ -1,5 +1,9 @@
 package com.example.myapplication
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -13,6 +17,7 @@ import org.junit.Test
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.awaitCancellation
 
 class AppFlowTest {
     @get:Rule(order = 0) val compose=createComposeRule()
@@ -20,6 +25,17 @@ class AppFlowTest {
     private val notifications = java.util.concurrent.CopyOnWriteArrayList<String>()
     private var focus: androidx.compose.ui.focus.FocusManager? = null
     private val clock=Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"),ZoneOffset.UTC)
+
+    @Composable
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun TestContent(content: @Composable () -> Unit) {
+        // performTextInput exercises Compose semantics. Native IME window/session callbacks
+        // must not outlive a restored/disposed test host and block Espresso synchronization.
+        InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) {
+            focus = LocalFocusManager.current
+            MyApplicationTheme(content = content)
+        }
+    }
 
     private fun awaitText(text: String, substring: Boolean=false) {
         compose.waitUntil(15000) {
@@ -29,7 +45,7 @@ class AppFlowTest {
     }
     private fun open(store: MemoryTransactionStorage): TransactionRepository {
         val repo=TransactionRepository(store)
-        compose.setContent { focus = androidx.compose.ui.platform.LocalFocusManager.current; MyApplicationTheme { MainApp(repo,clock,onNotify = { notifications.add(it) }) } }
+        compose.setContent { TestContent { MainApp(repo,clock,onNotify = { notifications.add(it) }) } }
         awaitText("Tu control comienza aquí",true)
         return repo
     }
@@ -66,7 +82,7 @@ class AppFlowTest {
     }
     @Test fun DEF006_formSurvivesSavedStateRestoration() {
         val restoration=StateRestorationTester(compose)
-        restoration.setContent { focus = androidx.compose.ui.platform.LocalFocusManager.current; MyApplicationTheme {
+        restoration.setContent { TestContent {
             AddTransactionScreen(clock=clock) { _,_,_,_,_ -> }
         } }
         fill("19.99","Borrador prueba")
@@ -78,7 +94,7 @@ class AppFlowTest {
     @Test fun DEF006_navigationAndDraftSurviveWholeAppRestoration() {
         val restoration=StateRestorationTester(compose)
         val repo=TransactionRepository(MemoryTransactionStorage())
-        restoration.setContent { focus = androidx.compose.ui.platform.LocalFocusManager.current; MyApplicationTheme { MainApp(repo,clock,onNotify = { notifications.add(it) }) } }
+        restoration.setContent { TestContent { MainApp(repo,clock,onNotify = { notifications.add(it) }) } }
         awaitText("Tu control comienza aquí",true)
         compose.onNodeWithContentDescription("Agregar movimiento").performClick()
         fill("0.58","Borrador integrado")
@@ -126,7 +142,7 @@ class AppFlowTest {
     @Test fun P11_corruptedStorageDisplaysErrorInsteadOfDemoFinancialData() {
         val store=MemoryTransactionStorage("[{broken")
         val repo=TransactionRepository(store)
-        compose.setContent { focus = androidx.compose.ui.platform.LocalFocusManager.current; MyApplicationTheme { MainApp(repo,clock,onNotify = { notifications.add(it) }) } }
+        compose.setContent { TestContent { MainApp(repo,clock,onNotify = { notifications.add(it) }) } }
         awaitText("Los datos originales se conservaron",true)
         compose.onNodeWithText("Sueldo mensual").assertDoesNotExist()
         assertEquals("[{broken",store.raw)
