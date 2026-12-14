@@ -1,6 +1,6 @@
 # FUGA — TRABAJO-FINAL-CALIDAD
 
-[![FUGA - Android Quality CI](https://github.com/gsayag/TRABAJO-FINAL-CALIDAD/actions/workflows/android-ci.yml/badge.svg?branch=quality%2Ffuga-improvements)](https://github.com/gsayag/TRABAJO-FINAL-CALIDAD/actions/workflows/android-ci.yml)
+[![FUGA - Android Quality CI](https://github.com/gsayag/TRABAJO-FINAL-CALIDAD/actions/workflows/android-ci.yml/badge.svg?branch=main)](https://github.com/gsayag/TRABAJO-FINAL-CALIDAD/actions/workflows/android-ci.yml?query=branch%3Amain)
 
 Aplicación Android de gestión de gastos personales para Calidad de Software de Ingeniería de Sistemas, UNSA. Registra ingresos/gastos, consulta movimientos, filtra periodos y analiza categorías. Kotlin, Jetpack Compose y persistencia SharedPreferences/JSON; importes en céntimos enteros.
 
@@ -51,7 +51,7 @@ El emulador se selecciona manualmente (full/focused/none; predeterminado full). 
 
 Artefactos durante 14 días: APK debug, XML/HTML JUnit, Lint, JaCoCo, diagnósticos y resumen. Descargar en Actions → ejecución → Artifacts. El APK es una entrega técnica, sin despliegue a Google Play. Los hashes permiten trazabilidad; claves debug efímeras y diferencias de entorno impiden prometer identidad binaria entre máquinas.
 
-El badge oficial es dinámico. La primera ejecución remota debe verificarse después de publicar la rama con autorización; los resultados locales no acreditan GitHub Actions.
+El badge oficial es dinámico y representa `main`. Consulta el run, sus checks y artefactos para comprobar el resultado remoto; los resultados locales no acreditan GitHub Actions. Las pruebas instrumentadas se ejecutan mediante `workflow_dispatch`, seleccionando `full` o `focused`.
 
 ## SonarQube local
 

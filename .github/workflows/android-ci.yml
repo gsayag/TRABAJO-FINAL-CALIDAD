@@ -131,6 +131,7 @@ jobs:
         with:
           name: fuga-unit-reports-${{ github.sha }}-${{ github.run_attempt }}
           path: |
+            build/reports/dependency-verification/
             app/build/reports/
             app/build/test-results/testDebugUnitTest/
             ci-results/unit/
@@ -220,6 +221,7 @@ jobs:
         with:
           name: fuga-instrumented-${{ inputs.instrumented }}-${{ github.sha }}-${{ github.run_attempt }}
           path: |
+            build/reports/dependency-verification/
             app/build/reports/
             app/build/test-results/testDebugUnitTest/
             app/build/outputs/androidTest-results/
