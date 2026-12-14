@@ -13,3 +13,29 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Generated quality measurement workspaces and scanner metadata
+/.quality-snapshots/
+/.scannerwork/
+
+# Local evidence is preserved on disk; reproducible documentation lives in docs/quality.
+/.idea/
+/Fase_04/
+/Fase_05/
+/evaluacion_inicial_Fase_03/
+/SonarQube_Fase_04/
+/ci-results/
+**/build/
+**/.gradle/
+**/.scannerwork/
+__pycache__/
+*.py[cod]
+*.apk
+*.aab
+*.exec
+*.ec
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example

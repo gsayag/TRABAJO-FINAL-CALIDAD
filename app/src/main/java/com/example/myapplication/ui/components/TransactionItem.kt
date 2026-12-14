@@ -29,11 +29,11 @@ import com.example.myapplication.ui.theme.FugaGreen
 import com.example.myapplication.ui.theme.FugaMuted
 import com.example.myapplication.ui.theme.FugaPanel2
 import com.example.myapplication.ui.theme.FugaText
-import java.util.Locale
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.sizeIn
 
-fun formatCurrency(amount: Double): String {
-    return String.format(Locale.US, "S/ %.2f", amount)
-}
+fun formatCurrency(amount: Long): String = com.example.myapplication.domain.Money.format(amount)
 
 @Composable
 fun TransactionItem(
@@ -97,7 +97,9 @@ fun TransactionItem(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable { onDelete() }
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = "Eliminar ${item.description}" }
+                        .clickable(onClickLabel = "Eliminar movimiento") { onDelete() }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(

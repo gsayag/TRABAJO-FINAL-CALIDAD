@@ -1,0 +1,236 @@
+name: FUGA - Android Quality CI
+
+on:
+  push:
+    branches: [main, develop, development, 'dev/**', 'feature/**', 'fix/**', 'quality/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      instrumented:
+        description: 'Emulador: suite completa, focalizada o sin ejecutar'
+        required: true
+        type: choice
+        default: full
+        options: [full, focused, none]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CI: 'true'
+  GRADLE_OPTS: '-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2'
+
+jobs:
+  quality:
+    name: Build, JUnit, Lint and unit coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25.0.3'
+      - name: Gradle cache and Wrapper validation
+        id: gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-includes: |
+            caches/modules-2
+            wrapper/dists
+          gradle-home-cache-excludes: |
+            gradle.properties
+            init.d
+            caches/configuration-cache
+          dependency-graph: disabled
+      - name: Android SDK
+        id: sdk
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Verify publication candidates and CI helpers
+        id: checks
+        run: |
+          mkdir -p ci-results/unit
+          python quality/ci/audit_checkout.py --output ci-results/unit/publication-audit.json
+          python -m unittest discover -s quality/ci/tests -v
+          java -version 2>&1 | tee ci-results/unit/java.txt
+          bash gradlew --version 2>&1 | tee ci-results/unit/gradle.txt
+          sdkmanager --list_installed > ci-results/unit/sdk.txt
+          printf 'ImageOS=%s\nImageVersion=%s\n' "$ImageOS" "$ImageVersion" > ci-results/unit/runner.txt
+      - name: Assemble debug APK
+        id: build
+        run: |
+          mkdir -p ci-results/unit
+          bash gradlew :app:assembleDebug --dependency-verification strict --no-configuration-cache --max-workers=2 --console=plain 2>&1 | tee ci-results/unit/build.log
+      - name: Unit tests
+        id: tests
+        if: ${{ !cancelled() && steps.gradle.outcome == 'success' && steps.sdk.outcome == 'success' && steps.checks.outcome == 'success' }}
+        run: |
+          mkdir -p ci-results/unit
+          bash gradlew :app:testDebugUnitTest --dependency-verification strict --no-configuration-cache --max-workers=2 --console=plain 2>&1 | tee ci-results/unit/tests.log
+      - name: Android Lint
+        id: lint
+        if: ${{ !cancelled() && steps.gradle.outcome == 'success' && steps.sdk.outcome == 'success' && steps.checks.outcome == 'success' }}
+        run: |
+          mkdir -p ci-results/unit
+          bash gradlew :app:lintDebug --dependency-verification strict --no-configuration-cache --max-workers=2 --console=plain 2>&1 | tee ci-results/unit/lint.log
+      - name: Unit coverage
+        id: coverage
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: bash gradlew :app:createDebugUnitTestCoverageReport --dependency-verification strict --no-configuration-cache --max-workers=2 --console=plain 2>&1 | tee ci-results/unit/coverage.log
+      - name: Critical unit coverage target
+        id: critical
+        if: ${{ !cancelled() && steps.coverage.outcome == 'success' }}
+        run: python quality/ci/coverage.py --xml app/build/reports/coverage/test/debug/report.xml --scope unit --output ci-results/unit/coverage.json
+      - name: Actual quality summary
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        env:
+          FUGA_BUILD_STATUS: ${{ steps.build.outcome }}
+          FUGA_TESTS_STATUS: ${{ steps.tests.outcome }}
+          FUGA_LINT_STATUS: ${{ steps.lint.outcome }}
+          FUGA_COVERAGE_STATUS: ${{ steps.coverage.outcome }}
+          FUGA_CRITICAL_STATUS: ${{ steps.critical.outcome }}
+        run: python quality/ci/summary.py --mode unit --output ci-results/unit
+      - name: Upload debug APK
+        id: apk
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuga-debug-apk-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Upload reports including failures
+        id: reports
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuga-unit-reports-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            app/build/reports/
+            app/build/test-results/testDebugUnitTest/
+            ci-results/unit/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Artifact publication status
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        env:
+          APK_STATUS: ${{ steps.apk.outcome }}
+          APK_URL: ${{ steps.apk.outputs.artifact-url }}
+          REPORT_STATUS: ${{ steps.reports.outcome }}
+          REPORT_URL: ${{ steps.reports.outputs.artifact-url }}
+        run: |
+          printf '\nPublicación APK: %s — %s\n\nPublicación reportes: %s — %s\n' "$APK_STATUS" "$APK_URL" "$REPORT_STATUS" "$REPORT_URL" >> "$GITHUB_STEP_SUMMARY"
+
+  instrumented:
+    name: Manual Compose tests and combined coverage
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.instrumented != 'none' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      FUGA_TEST_SCOPE: ${{ inputs.instrumented }}
+    steps:
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25.0.3'
+      - name: Gradle cache and Wrapper validation
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+          cache-read-only: true
+          gradle-home-cache-includes: |
+            caches/modules-2
+            wrapper/dists
+          gradle-home-cache-excludes: |
+            gradle.properties
+            init.d
+            caches/configuration-cache
+          dependency-graph: disabled
+      - name: Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: KVM access for this ephemeral runner
+        run: |
+          test -e /dev/kvm
+          sudo chown "$(id -un)":kvm /dev/kvm
+          sudo chmod 660 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Run chosen suite on Android 35
+        id: device
+        timeout-minutes: 25
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot'
+          script: bash quality/ci/run-instrumented.sh
+      - name: Actual instrumentation summary
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        env:
+          FUGA_TESTS_STATUS: ${{ steps.device.outcome }}
+        run: python quality/ci/summary.py --mode instrumented --output ci-results/instrumented
+      - name: Upload device reports and diagnostics
+        id: reports
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuga-instrumented-${{ inputs.instrumented }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            app/build/reports/
+            app/build/test-results/testDebugUnitTest/
+            app/build/outputs/androidTest-results/
+            app/build/outputs/connected_android_test_additional_output/
+            ci-results/instrumented/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Artifact publication status
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        env:
+          REPORT_STATUS: ${{ steps.reports.outcome }}
+          REPORT_URL: ${{ steps.reports.outputs.artifact-url }}
+        run: |
+          printf '\nPublicación instrumentación: %s — %s\n' "$REPORT_STATUS" "$REPORT_URL" >> "$GITHUB_STEP_SUMMARY"
