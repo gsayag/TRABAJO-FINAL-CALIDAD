@@ -45,51 +45,39 @@ import com.example.myapplication.ui.theme.FugaMuted
 import com.example.myapplication.ui.theme.FugaPanel
 import com.example.myapplication.ui.theme.FugaText
 import com.example.myapplication.ui.theme.FugaWarning
-import java.text.SimpleDateFormat
-import java.util.Locale
+import com.example.myapplication.domain.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddTransactionScreen(
-    onAddTransaction: (TransactionType, Double, String, String, String) -> Unit
+    clock: java.time.Clock = java.time.Clock.systemDefaultZone(),
+    onAddTransaction: (TransactionType, Long, String, String, String) -> Unit
 ) {
-    var type by remember { mutableStateOf(TransactionType.EXPENSE) }
-    var amount by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Alimentación") }
-    var date by remember { mutableStateOf("2026-11-10") }
+    var type by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("Alimentación") }
+    var date by rememberSaveable { mutableStateOf(Dates.today(clock).toString()) }
     var formError by remember { mutableStateOf("") }
 
     val expenseCategoryNames = remember { ExpenseCategory.entries.map { it.displayName } }
 
     fun handleSave() {
-        val cleanAmount = amount.replace(',', '.')
-        val valDouble = cleanAmount.toDoubleOrNull()
-        if (valDouble == null || valDouble <= 0 || valDouble > 100000000) {
-            formError = "Ingresa un importe válido mayor que cero."
+        val cents = try { Money.parse(amount) } catch (e: IllegalArgumentException) {
+            formError = e.message ?: "Importe inválido."
             return
         }
-        if (description.trim().length < 3) {
-            formError = "La descripción debe tener 3 caracteres como mínimo."
-            return
-        }
-        val datePattern = Regex("""^\d{4}-\d{2}-\d{2}$""")
-        if (!datePattern.matches(date)) {
-            formError = "Fecha inválida: usa AAAA-MM-DD."
-            return
-        }
-        try {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            sdf.isLenient = false
-            sdf.parse(date)
-        } catch (e: Exception) {
-            formError = "Fecha inválida: usa AAAA-MM-DD."
+        val validationError = TransactionValidation.error(description, date)
+        if (validationError != null) {
+            formError = validationError
             return
         }
 
         formError = ""
         val finalCategory = if (type == TransactionType.INCOME) "Ingresos" else category
-        onAddTransaction(type, (valDouble * 100).toLong() / 100.0, finalCategory, description.trim(), date)
+        onAddTransaction(type, cents, finalCategory, description.trim(), date)
     }
 
     Column(
@@ -199,7 +187,7 @@ fun AddTransactionScreen(
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = FugaGreen),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("amount"),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = FugaPanel,
                         unfocusedContainerColor = FugaPanel,
@@ -226,7 +214,7 @@ fun AddTransactionScreen(
                     onValueChange = { if (it.length <= 90) description = it },
                     placeholder = { Text("Ej. Almuerzo, sueldo...", color = Color(0xFF83909C), fontSize = 14.sp) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("description"),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = FugaPanel,
                         unfocusedContainerColor = FugaPanel,
@@ -291,10 +279,10 @@ fun AddTransactionScreen(
                 OutlinedTextField(
                     value = date,
                     onValueChange = { date = it },
-                    placeholder = { Text("2026-11-10", color = Color(0xFF83909C), fontSize = 14.sp) },
+                    placeholder = { Text("AAAA-MM-DD", color = Color(0xFF83909C), fontSize = 14.sp) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("date"),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = FugaPanel,
                         unfocusedContainerColor = FugaPanel,
@@ -322,7 +310,7 @@ fun AddTransactionScreen(
                     onClick = { handleSave() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .height(50.dp).testTag("save"),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = FugaGreen,
                         contentColor = Color(0xFF1B2C1B)

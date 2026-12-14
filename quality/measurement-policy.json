@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "variant": "debug",
+  "primaryExecutionData": "unit tests only",
+  "productionCoverage": "all project production classes including UI, data, model and domain; no functional exclusions",
+  "generatedExclusions": [
+    "R.class",
+    "R$*.class",
+    "BuildConfig.class"
+  ],
+  "criticalViewPackages": [
+    "com/example/myapplication/domain",
+    "com/example/myapplication/data",
+    "com/example/myapplication/model"
+  ],
+  "criticalViewLimitation": "Structural domain/data/model subset. Baseline embeds financial logic in UI, so this view is not functionally identical across revisions. UI remains in general denominator.",
+  "thresholdsBeforeMeasurement": {
+    "criticalLineCoverage": 80,
+    "confirmedCriticalDefects": 0,
+    "confirmedOpenVulnerabilities": 0,
+    "duplication": 3,
+    "maintainability": "A"
+  },
+  "unitVsInstrumented": "Instrumented pass/fail reported separately; no mixing device coverage into primary unit XML.",
+  "jacoco": "0.8.16",
+  "scanner": "7.6.0.18749"
+}

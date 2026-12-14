@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +22,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +41,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.TransactionRepository
+import com.example.myapplication.data.RepositoryException
+import com.example.myapplication.domain.Dates
+import java.time.Clock
+import java.time.YearMonth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.activity.compose.BackHandler
 import com.example.myapplication.model.Transaction
 import com.example.myapplication.ui.components.BottomNavBar
 import com.example.myapplication.ui.components.Screen
@@ -58,15 +73,54 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun MainApp() {
+fun MainApp(
+    injectedRepository: TransactionRepository? = null,
+    clock: Clock = Clock.systemDefaultZone(),
+    onNotify: ((String) -> Unit)? = null
+) {
     val context = LocalContext.current
-    val repository = remember { TransactionRepository(context) }
-    var currentScreen by remember { mutableStateOf<Screen>(Screen.Dashboard) }
-    var transactions by remember { mutableStateOf<List<Transaction>>(repository.listTransactions()) }
+    val repository = injectedRepository ?: remember { TransactionRepository(context) }
+    val scope = rememberCoroutineScope()
+    var currentRoute by rememberSaveable { mutableStateOf("dashboard") }
+    val currentScreen = listOf(Screen.Dashboard, Screen.History, Screen.Add, Screen.Categories)
+        .first { it.route == currentRoute }
+    var periodText by rememberSaveable { mutableStateOf(Dates.period(clock).toString()) }
+    val period = YearMonth.parse(periodText)
+    var transactions by remember { mutableStateOf<List<Transaction>>(emptyList()) }
+    var storageError by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
 
-    fun refreshData() {
-        transactions = repository.listTransactions()
+    fun notifyUser(message: String) {
+        if (onNotify != null) {
+            onNotify(message)
+            return
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
     }
+
+    fun perform(action: () -> Unit = {}, initial: Boolean = false, success: () -> Unit = {}) {
+        if (loading && !initial) return
+        loading = true
+        scope.launch {
+            try {
+                val updated = withContext(Dispatchers.IO) {
+                    action()
+                    repository.listTransactions()
+                }
+                transactions = updated
+                storageError = null
+                success()
+            } catch (e: RepositoryException) {
+                storageError = e.message
+            } catch (_: IllegalArgumentException) {
+                storageError = "El movimiento no es válido. No se confirmó ningún cambio."
+            } finally { loading = false }
+        }
+    }
+    LaunchedEffect(repository) { perform(initial = true) }
+    BackHandler(enabled = currentScreen != Screen.Dashboard) { currentRoute = Screen.Dashboard.route }
 
     Scaffold(
         modifier = Modifier
@@ -94,7 +148,7 @@ fun MainApp() {
                     Spacer(modifier = Modifier.weight(1f))
 
                     Text(
-                        text = "NOVIEMBRE 2026",
+                        text = Dates.label(period).uppercase(java.util.Locale.forLanguageTag("es-PE")),
                         color = Color(0xFF879490),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -110,12 +164,21 @@ fun MainApp() {
                             .background(FugaGreen)
                     )
                 }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(enabled = !loading, onClick = { periodText = period.minusMonths(1).toString() }) {
+                        Text("Mes anterior", color = FugaGreen)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(enabled = !loading, onClick = { periodText = period.plusMonths(1).toString() }) {
+                        Text("Mes siguiente", color = FugaGreen)
+                    }
+                }
             }
         },
         bottomBar = {
             BottomNavBar(
                 currentScreen = currentScreen,
-                onScreenSelected = { currentScreen = it }
+                onScreenSelected = { if (!loading) currentRoute = it.route }
             )
         },
         containerColor = FugaBg
@@ -126,38 +189,52 @@ fun MainApp() {
                 .padding(innerPadding)
                 .background(FugaBg)
         ) {
-            when (currentScreen) {
+            if (storageError != null) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(storageError.orEmpty(), color = FugaGreen)
+                    TextButton(onClick = { perform() }) { Text("Reintentar lectura") }
+                }
+            } else when (currentScreen) {
                 is Screen.Dashboard -> {
                     DashboardScreen(
                         transactions = transactions,
-                        onNavigateToHistory = { currentScreen = Screen.History },
-                        onNavigateToAdd = { currentScreen = Screen.Add }
+                        period = period,
+                        onNavigateToHistory = { currentRoute = Screen.History.route },
+                        onNavigateToAdd = { currentRoute = Screen.Add.route }
                     )
                 }
                 is Screen.History -> {
                     HistoryScreen(
                         transactions = transactions,
                         onDeleteTransaction = { id ->
-                            repository.deleteTransaction(id)
-                            refreshData()
-                            Toast.makeText(context, "Movimiento eliminado", Toast.LENGTH_SHORT).show()
+                            perform(action = { repository.deleteTransaction(id) }) {
+                                notifyUser("Movimiento eliminado")
+                            }
                         }
                     )
                 }
                 is Screen.Add -> {
                     AddTransactionScreen(
+                        clock = clock,
                         onAddTransaction = { type, amount, category, description, date ->
-                            repository.addTransaction(type, amount, category, description, date)
-                            refreshData()
-                            Toast.makeText(context, "Movimiento registrado correctamente", Toast.LENGTH_SHORT).show()
-                            currentScreen = Screen.History
+                            perform(action = { repository.addTransaction(type, amount, category, description, date) }) {
+                                notifyUser("Movimiento registrado correctamente")
+                                currentRoute = Screen.History.route
+                            }
                         }
                     )
                 }
                 is Screen.Categories -> {
                     CategoriesScreen(
-                        transactions = transactions
+                        transactions = transactions,
+                        period = period
                     )
+                }
+            }
+            if (loading) {
+                Box(modifier = Modifier.fillMaxSize().background(FugaBg)
+                    .testTag("loading").clickable(enabled = true, onClick = {})) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = FugaGreen)
                 }
             }
         }

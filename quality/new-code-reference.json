@@ -1,0 +1,9 @@
+{
+  "projectKey": "fuga-improved",
+  "analysisVersion": "improved-prompt03-770ff653eab3",
+  "referenceMode": "PREVIOUS_VERSION",
+  "referenceDate": "2026-12-14T16:25:55+0000",
+  "referenceParameter": "improved-prompt03-f54161c81eab",
+  "analysisIdBefore": "0c502860-d1f3-44fe-a282-ee56161d377c",
+  "evidence": "SonarQube_Fase_04/09_Improved_Final/Prompt03-20261214T170750Z-cf4103c6/quality_gate_status.json"
+}

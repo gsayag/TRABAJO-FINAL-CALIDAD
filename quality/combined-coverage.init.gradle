@@ -1,0 +1,25 @@
+// Measurement-only override. Source/test indexing and working build.gradle.kts remain unchanged.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def report = root.file('app/build/reports/coverage/combined/debug/report.xml').absolutePath
+    if (gradle.startParameter.projectProperties['fugaCombinedCoverage'] == 'true') {
+        root.project(':app').extensions.getByName('sonar').properties {
+            property('sonar.coverage.jacoco.xmlReportPaths', report)
+        }
+    }
+    root.tasks.register('verifyFugaCoverageImport') {
+        doLast {
+            def values = root.tasks.getByName('sonar').getProperties().get()
+            def paths = values.findAll { key, value -> key.endsWith('sonar.coverage.jacoco.xmlReportPaths') }
+            if (paths.isEmpty() || paths.values().any { it != report }) {
+                throw new GradleException('Scanner is not configured to import the combined XML for all modules')
+            }
+            if (values['sonar.projectVersion'] != 'improved-prompt03-770ff653eab3') {
+                throw new GradleException('Analysis version differs from protected current version')
+            }
+            // Never print the complete property map: it may contain environment credentials.
+            paths.each { key, value -> println(key + '=' + value) }
+            println('sonar.projectVersion=' + values['sonar.projectVersion'])
+        }
+    }
+}

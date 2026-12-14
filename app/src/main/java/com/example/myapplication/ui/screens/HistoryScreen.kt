@@ -1,5 +1,8 @@
 package com.example.myapplication.ui.screens
 
+import com.example.myapplication.ui.components.ScreenHeading
+import com.example.myapplication.ui.components.TransactionListPanel
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.myapplication.domain.Finance
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.model.Transaction
 import com.example.myapplication.model.TransactionType
-import com.example.myapplication.ui.components.TransactionItem
 import com.example.myapplication.ui.theme.FugaBorder
 import com.example.myapplication.ui.theme.FugaGreen
 import com.example.myapplication.ui.theme.FugaMuted
@@ -46,23 +50,12 @@ fun HistoryScreen(
     transactions: List<Transaction>,
     onDeleteTransaction: (String) -> Unit
 ) {
-    var search by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("all") } // "all", "expense", "income"
+    var search by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("all") } // "all", "expense", "income"
     var transactionToDelete by remember { mutableStateOf<Transaction?>(null) }
 
     val filtered = remember(transactions, search, filter) {
-        transactions.sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
-            .filter { t ->
-                val matchesFilter = when (filter) {
-                    "expense" -> t.type == TransactionType.EXPENSE
-                    "income" -> t.type == TransactionType.INCOME
-                    else -> true
-                }
-                val matchesSearch = search.isBlank() ||
-                        t.description.contains(search, ignoreCase = true) ||
-                        t.category.contains(search, ignoreCase = true)
-                matchesFilter && matchesSearch
-            }
+        Finance.history(transactions, search, filter)
     }
 
     if (transactionToDelete != null) {
@@ -95,29 +88,8 @@ fun HistoryScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
-        // Heading
-        Text(
-            text = "CONTROL DE MOVIMIENTOS",
-            color = FugaGreen,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        Text(
-            text = "Tu actividad",
-            color = FugaText,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        Text(
-            text = "Consulta y elimina tus movimientos. Los datos se guardan localmente.",
-            color = FugaMuted,
-            fontSize = 12.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
+        ScreenHeading("CONTROL DE MOVIMIENTOS", "Tu actividad",
+            "Consulta y elimina tus movimientos. Los datos se guardan localmente.", bottom = 16.dp)
 
         // Search Input
         OutlinedTextField(
@@ -167,32 +139,8 @@ fun HistoryScreen(
             }
         }
 
-        // Transactions List
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(17.dp))
-                .background(Color(0xFF181D23))
-                .border(1.dp, Color(0xFF2B333A), RoundedCornerShape(17.dp))
-        ) {
-            Column {
-                if (filtered.isEmpty()) {
-                    Text(
-                        text = "Sin resultados para tu búsqueda.",
-                        color = FugaMuted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                } else {
-                    filtered.forEach { item ->
-                        TransactionItem(
-                            item = item,
-                            canDelete = true,
-                            onDelete = { transactionToDelete = item }
-                        )
-                    }
-                }
-            }
+        TransactionListPanel(filtered, "Sin resultados para tu búsqueda.") {
+            transactionToDelete = it
         }
 
         Spacer(modifier = Modifier.height(16.dp))

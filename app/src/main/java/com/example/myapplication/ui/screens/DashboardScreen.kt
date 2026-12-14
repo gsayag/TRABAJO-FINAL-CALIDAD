@@ -1,5 +1,8 @@
 package com.example.myapplication.ui.screens
 
+import com.example.myapplication.ui.components.ScreenHeading
+import com.example.myapplication.ui.components.TransactionListPanel
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,14 +24,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.model.Transaction
+import com.example.myapplication.domain.*
+import java.time.YearMonth
 import com.example.myapplication.model.TransactionType
-import com.example.myapplication.ui.components.TransactionItem
 import com.example.myapplication.ui.components.formatCurrency
 import com.example.myapplication.ui.theme.FugaBorder
 import com.example.myapplication.ui.theme.FugaExpenseOrange
@@ -44,23 +49,24 @@ import com.example.myapplication.ui.theme.FugaText
 @Composable
 fun DashboardScreen(
     transactions: List<Transaction>,
+    period: YearMonth = Dates.period(),
     onNavigateToHistory: () -> Unit,
     onNavigateToAdd: () -> Unit
 ) {
-    val thisMonthTxs = remember(transactions) {
-        transactions.filter { it.date.startsWith("2026-11") }
+    val thisMonthTxs = remember(transactions, period) {
+        Finance.inPeriod(transactions, period)
     }
     val income = remember(thisMonthTxs) {
-        thisMonthTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        Finance.totals(thisMonthTxs).income
     }
     val expenses = remember(thisMonthTxs) {
-        thisMonthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+        Finance.totals(thisMonthTxs).expenses
     }
     val balance = remember(transactions) {
-        transactions.sumOf { if (it.type == TransactionType.INCOME) it.amount else -it.amount }
+        Finance.totals(transactions).balance
     }
     val recentTxs = remember(transactions) {
-        transactions.sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id }).take(4)
+        Finance.history(transactions, "", "all").take(4)
     }
 
     Column(
@@ -69,29 +75,8 @@ fun DashboardScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
-        // Heading
-        Text(
-            text = "TU PANORAMA FINANCIERO",
-            color = FugaGreen,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        Text(
-            text = "Hola, bienvenido 👋",
-            color = FugaText,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        Text(
-            text = "Toma el control de cada sol. Tus cifras, sin complicaciones.",
-            color = FugaMuted,
-            fontSize = 12.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(bottom = 20.dp)
-        )
+        ScreenHeading("TU PANORAMA FINANCIERO", "Hola, bienvenido 👋",
+            "Toma el control de cada sol. Tus cifras, sin complicaciones.", bottom = 20.dp)
 
         // Hero Card
         Box(
@@ -104,7 +89,7 @@ fun DashboardScreen(
         ) {
             Column {
                 Text(
-                    text = "Saldo disponible · registros de demostración",
+                    text = "Saldo disponible · todos los movimientos",
                     color = Color(0xFFBACCC0),
                     fontSize = 11.sp
                 )
@@ -113,7 +98,7 @@ fun DashboardScreen(
                     color = FugaText,
                     fontSize = 34.sp,
                     fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(vertical = 12.dp)
+                    modifier = Modifier.padding(vertical = 12.dp).testTag("balance")
                 )
 
                 Row(
@@ -295,29 +280,7 @@ fun DashboardScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Recent Movements List
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(17.dp))
-                .background(Color(0xFF181D23))
-                .border(1.dp, Color(0xFF2B333A), RoundedCornerShape(17.dp))
-        ) {
-            Column {
-                if (recentTxs.isEmpty()) {
-                    Text(
-                        text = "Aún no registraste movimientos.",
-                        color = FugaMuted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                } else {
-                    recentTxs.forEach { item ->
-                        TransactionItem(item = item)
-                    }
-                }
-            }
-        }
+        TransactionListPanel(recentTxs, "Aún no registraste movimientos.")
 
         Spacer(modifier = Modifier.height(20.dp))
     }

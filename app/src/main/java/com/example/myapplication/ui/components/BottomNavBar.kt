@@ -19,6 +19,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.sizeIn
 import com.example.myapplication.ui.theme.FugaBorder
 import com.example.myapplication.ui.theme.FugaBottomBarBg
 import com.example.myapplication.ui.theme.FugaGreen
@@ -54,10 +58,11 @@ fun BottomNavBar(
             if (item == Screen.Add) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFF304833))
-                        .clickable { onScreenSelected(item) },
+                        .semantics { contentDescription = "Agregar movimiento" }
+                        .clickable(onClickLabel = "Agregar movimiento") { onScreenSelected(item) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -69,6 +74,8 @@ fun BottomNavBar(
             } else {
                 Column(
                     modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { selected = isSelected }
                         .clickable { onScreenSelected(item) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center

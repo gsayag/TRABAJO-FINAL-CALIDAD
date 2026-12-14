@@ -8,7 +8,8 @@ enum class TransactionType(val value: String) {
 
     companion object {
         fun fromValue(value: String): TransactionType =
-            values().find { it.value.equals(value, ignoreCase = true) } ?: EXPENSE
+            entries.find { it.value.equals(value, ignoreCase = true) }
+                ?: throw IllegalArgumentException("Tipo de movimiento desconocido")
     }
 }
 
@@ -30,7 +31,7 @@ enum class ExpenseCategory(val displayName: String, val symbol: String, val colo
 data class Transaction(
     val id: String,
     val type: TransactionType,
-    val amount: Double,
+    val amount: Long, // PEN cents; legacy conversion happens in the repository
     val category: String, // "Ingresos" or one of ExpenseCategory.displayName
     val description: String,
     val date: String // YYYY-MM-DD

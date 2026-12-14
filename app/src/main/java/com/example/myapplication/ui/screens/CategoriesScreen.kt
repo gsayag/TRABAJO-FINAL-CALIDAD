@@ -1,5 +1,7 @@
 package com.example.myapplication.ui.screens
 
+import com.example.myapplication.ui.components.ScreenHeading
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -38,30 +40,23 @@ import com.example.myapplication.ui.theme.FugaNoticeBg
 import com.example.myapplication.ui.theme.FugaNoticeBorder
 import com.example.myapplication.ui.theme.FugaText
 import kotlin.math.roundToInt
-
-data class CategoryStat(
-    val category: ExpenseCategory,
-    val value: Double
-)
+import com.example.myapplication.domain.*
+import java.time.YearMonth
 
 @Composable
 fun CategoriesScreen(
-    transactions: List<Transaction>
+    transactions: List<Transaction>,
+    period: YearMonth = Dates.period()
 ) {
-    val thisMonthExpenses = remember(transactions) {
-        transactions.filter { it.date.startsWith("2026-11") && it.type == TransactionType.EXPENSE }
+    val thisMonthExpenses = remember(transactions, period) {
+        Finance.inPeriod(transactions, period).filter { it.type == TransactionType.EXPENSE }
     }
     val totalExpenses = remember(thisMonthExpenses) {
-        thisMonthExpenses.sumOf { it.amount }
+        Finance.sum(thisMonthExpenses)
     }
 
     val byCategory = remember(thisMonthExpenses) {
-        ExpenseCategory.entries.map { cat ->
-            val sum = thisMonthExpenses
-                .filter { it.category.equals(cat.displayName, ignoreCase = true) }
-                .sumOf { it.amount }
-            CategoryStat(cat, sum)
-        }.filter { it.value > 0 }.sortedByDescending { it.value }
+        Finance.categoryBreakdown(thisMonthExpenses, period)
     }
 
     val topCategory = byCategory.firstOrNull()
@@ -72,29 +67,8 @@ fun CategoriesScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
-        // Heading
-        Text(
-            text = "ANALIZA TUS HÁBITOS",
-            color = FugaGreen,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        Text(
-            text = "¿En qué gastas?",
-            color = FugaText,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        Text(
-            text = "Distribución por categorías durante noviembre de 2026.",
-            color = FugaMuted,
-            fontSize = 12.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(bottom = 20.dp)
-        )
+        ScreenHeading("ANALIZA TUS HÁBITOS", "¿En qué gastas?",
+            "Distribución por categorías durante ${Dates.label(period)}.", bottom = 20.dp)
 
         // Main Category Card
         Box(
@@ -131,7 +105,7 @@ fun CategoriesScreen(
                             .clip(RoundedCornerShape(7.dp))
                     ) {
                         byCategory.forEach { stat ->
-                            val weight = (stat.value / totalExpenses).toFloat().coerceAtLeast(0.01f)
+                            val weight = (stat.value.toDouble() / totalExpenses).toFloat().coerceAtLeast(0.01f)
                             Box(
                                 modifier = Modifier
                                     .weight(weight)
@@ -216,7 +190,7 @@ fun CategoriesScreen(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     val percent = if (totalExpenses > 0 && topCategory != null) {
-                        ((topCategory.value / totalExpenses) * 100).roundToInt()
+                        ((topCategory.value.toDouble() / totalExpenses) * 100).roundToInt()
                     } else 0
 
                     Text(
